@@ -1,1 +1,4 @@
-# qversity-data-2026-cali-felipebarreto
+# Qversity Data Stack - Cali
+
+Data pipeline con PostgreSQL, Apache Airflow, PySpark y dbt.
+

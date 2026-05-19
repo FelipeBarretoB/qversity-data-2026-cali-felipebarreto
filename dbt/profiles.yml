@@ -1,0 +1,13 @@
+qversity:
+  outputs:
+    dev:
+      type: postgres
+      host: postgres
+      port: 5432
+      user: postgres
+      password: postgres123
+      dbname: airflow_db
+      schema: public
+      threads: 4
+      keepalives_idle: 0
+  target: dev
