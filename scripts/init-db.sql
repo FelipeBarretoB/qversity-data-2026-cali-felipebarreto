@@ -139,90 +139,134 @@ CREATE INDEX IF NOT EXISTS idx_stg_trans_acc ON silver.stg_transactions(account_
 
 -- Customers: Main customer attributes (LEVEL 1 - flat)
 CREATE TABLE IF NOT EXISTS silver.customers (
-    record_id BIGINT,
-    raw_json JSONB,
-    customer_id VARCHAR(255) PRIMARY KEY,
-    name VARCHAR(255),
+    record_id INTEGER,
+    customer_id VARCHAR(255),
+    first_name VARCHAR(255),
+    last_name VARCHAR(255),
     email VARCHAR(255),
-    phone VARCHAR(20),
-    country VARCHAR(100),
-    risk_profile VARCHAR(50),
-    kyc_status VARCHAR(50),
-    account_status VARCHAR(50),
+    phone_number VARCHAR(255),
+    date_of_birth DATE,
+    customer_age INTEGER,
+    age_bucket VARCHAR(50),
+    gender VARCHAR(20),
+    nationality VARCHAR(255),
+    city VARCHAR(255),
+    country VARCHAR(255),
+    customer_address VARCHAR(255),
+    lat DOUBLE PRECISION,
+    lon DOUBLE PRECISION,
+    registration_date DATE,
+    customer_tenure_years INTEGER,
+    kyc_status VARCHAR(255),
+    risk_score DOUBLE PRECISION,
+    customer_segment VARCHAR(100),
+    relationship_manager VARCHAR(255),
+    customer_status VARCHAR(50),
+    analytical_risk_profile VARCHAR(50),
+    marketing_priority_segment VARCHAR(50),
     load_timestamp TIMESTAMP
 );
 
 -- Accounts: Array of customer accounts (LEVEL 2A - exploded)
 CREATE TABLE IF NOT EXISTS silver.accounts (
-    record_id BIGINT,
     customer_id VARCHAR(255),
-    account_id VARCHAR(255) PRIMARY KEY,
-    account_type VARCHAR(50),
-    balance NUMERIC(15,2),
-    currency VARCHAR(3),
-    status VARCHAR(50),
-    load_timestamp TIMESTAMP,
-    FOREIGN KEY (customer_id) REFERENCES silver.customers(customer_id)
+    account_id VARCHAR(255),
+    account_type VARCHAR(255),
+    currency VARCHAR(255),
+    balance DOUBLE PRECISION,
+    credit_limit DOUBLE PRECISION,
+    interest_rate DOUBLE PRECISION,
+    opened_date DATE,
+    status VARCHAR(100),
+    branch_code VARCHAR(255),
+    balance_usd DOUBLE PRECISION,
+    credit_limit_usd DOUBLE PRECISION
 );
 
 -- Transactions: Array of customer transactions (LEVEL 2B - exploded)
 CREATE TABLE IF NOT EXISTS silver.transactions (
-    record_id BIGINT,
-    customer_id VARCHAR(255),
+    transaction_id VARCHAR(255),
     account_id VARCHAR(255),
-    transaction_id VARCHAR(255) PRIMARY KEY,
-    amount NUMERIC(15,2),
-    transaction_type VARCHAR(50),
-    transaction_date VARCHAR(50),
-    status VARCHAR(50),
-    load_timestamp TIMESTAMP,
-    FOREIGN KEY (customer_id) REFERENCES silver.customers(customer_id),
-    FOREIGN KEY (account_id) REFERENCES silver.accounts(account_id)
+    transaction_date DATE,
+    amount DOUBLE PRECISION,
+    currency VARCHAR(255),
+    transaction_type VARCHAR(100),
+    category VARCHAR(255),
+    merchant VARCHAR(255),
+    channel VARCHAR(255),
+    transaction_status VARCHAR(255),
+    transaction_description VARCHAR(255),
+    amount_usd DOUBLE PRECISION
 );
+
 
 -- Loans: Array of customer loans (LEVEL 2C - exploded)
 CREATE TABLE IF NOT EXISTS silver.loans (
-    record_id BIGINT,
     customer_id VARCHAR(255),
-    account_id VARCHAR(255),
-    loan_id VARCHAR(255) PRIMARY KEY,
-    loan_amount NUMERIC(15,2),
-    interest_rate NUMERIC(5,2),
-    status VARCHAR(50),
-    term_months INTEGER,
-    load_timestamp TIMESTAMP,
-    FOREIGN KEY (customer_id) REFERENCES silver.customers(customer_id),
-    FOREIGN KEY (account_id) REFERENCES silver.accounts(account_id)
+    loan_id VARCHAR(255),
+    loan_type VARCHAR(255),
+    currency VARCHAR(255),
+    principal DOUBLE PRECISION,
+    outstanding_balance DOUBLE PRECISION,
+    interest_rate DOUBLE PRECISION,
+    term_months DOUBLE PRECISION,
+    monthly_payment DOUBLE PRECISION,
+    start_date DATE,
+    end_date DATE,
+    loan_status VARCHAR(255),
+    days_past_due DOUBLE PRECISION,
+    collateral_type VARCHAR(255),
+    principal_usd DOUBLE PRECISION,
+    outstanding_balance_usd DOUBLE PRECISION,
+    monthly_payment_usd DOUBLE PRECISION
 );
+
 
 -- Credit Info: Credit details object (LEVEL 3A - nested object)
 CREATE TABLE IF NOT EXISTS silver.credit_info (
-    record_id BIGINT,
-    customer_id VARCHAR(255) PRIMARY KEY,
-    credit_score NUMERIC(5,0),
-    credit_bureau VARCHAR(100),
-    delinquencies INTEGER,
-    load_timestamp TIMESTAMP,
-    FOREIGN KEY (customer_id) REFERENCES silver.customers(customer_id)
+    customer_id VARCHAR(255),
+    currency VARCHAR(255),
+    utilization_pct DOUBLE PRECISION,
+    total_limit DOUBLE PRECISION,
+    total_used DOUBLE PRECISION,
+    num_credit_accounts DOUBLE PRECISION,
+    oldest_account_age_months DOUBLE PRECISION,
+    late_payments_12m DOUBLE PRECISION,
+    inquiries_6m DOUBLE PRECISION,
+    bankruptcy_flag BOOLEAN,
+    credit_score DOUBLE PRECISION,
+    total_limit_usd DOUBLE PRECISION,
+    total_used_usd DOUBLE PRECISION
 );
+
 
 -- Digital Engagement: Digital behavior object (LEVEL 3B - nested object)
 CREATE TABLE IF NOT EXISTS silver.digital_engagement (
-    record_id BIGINT,
-    customer_id VARCHAR(255) PRIMARY KEY,
-    app_logins INTEGER,
-    last_login VARCHAR(50),
-    notifications_enabled BOOLEAN,
-    load_timestamp TIMESTAMP,
-    FOREIGN KEY (customer_id) REFERENCES silver.customers(customer_id)
+    customer_id VARCHAR(255),
+    mobile_app_registered BOOLEAN,
+    web_banking_registered BOOLEAN,
+    last_login_date DATE,
+    avg_monthly_logins DOUBLE PRECISION,
+    preferred_channel VARCHAR(255),
+    push_notifications BOOLEAN,
+    paperless_statements BOOLEAN
 );
 
 -- Create indexes for better query performance
+CREATE INDEX IF NOT EXISTS idx_customers_customer_id ON silver.customers(customer_id);
+CREATE INDEX IF NOT EXISTS idx_accounts_account_id ON silver.accounts(account_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_customer_id ON silver.accounts(customer_id);
-CREATE INDEX IF NOT EXISTS idx_transactions_customer_id ON silver.transactions(customer_id);
 CREATE INDEX IF NOT EXISTS idx_transactions_account_id ON silver.transactions(account_id);
 CREATE INDEX IF NOT EXISTS idx_loans_customer_id ON silver.loans(customer_id);
-CREATE INDEX IF NOT EXISTS idx_loans_account_id ON silver.loans(account_id);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_date ON silver.transactions(transaction_date);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_account_status ON silver.transactions(account_id, transaction_status);
+
+CREATE INDEX IF NOT EXISTS idx_credit_info_customer_id ON silver.credit_info(customer_id);
+CREATE INDEX IF NOT EXISTS idx_digital_engagement_customer_id ON silver.digital_engagement(customer_id);
+
+CREATE INDEX IF NOT EXISTS idx_customers_status_segment ON silver.customers(customer_status, customer_segment);
 
 -- Create Gold schema (aggregations, metrics)
 CREATE SCHEMA IF NOT EXISTS gold;
