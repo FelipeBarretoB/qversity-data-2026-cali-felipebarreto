@@ -200,3 +200,53 @@ def upload_json_to_postgres(data, postgres_user, postgres_password, postgres_db,
         logger.error(f"Error uploading to PostgreSQL: {str(e)}")
         raise
 
+
+def reset_data(postgres_user, postgres_password, postgres_db, raw_dir="/opt/airflow/data/raw", eda_dir="/opt/airflow/data/EDA"):
+    """
+    Reset: Truncate bronze table and delete previous files
+    
+    This function:
+    1. Truncates the bronze.raw_fintech_data table
+    2. Deletes all JSON files in /opt/airflow/data/raw
+    3. Deletes all Parquet folders in /opt/airflow/data/EDA
+    """
+    try:
+        logger.info("🔄 RESET: Starting data reset...")
+        
+        # 1. Truncate bronze table
+        db_url = f"postgresql://{postgres_user}:{postgres_password}@postgres:5432/{postgres_db}"
+        engine = create_engine(db_url)
+        
+        with engine.begin() as connection:
+            truncate_query = text("TRUNCATE TABLE bronze.raw_fintech_data;")
+            connection.execute(truncate_query)
+        logger.info("✓ Truncated: bronze.raw_fintech_data")
+        
+        # 2. Delete raw JSON files
+        if os.path.exists(raw_dir):
+            json_files = [f for f in os.listdir(raw_dir) if f.endswith('.json')]
+            for f in json_files:
+                filepath = os.path.join(raw_dir, f)
+                os.remove(filepath)
+                logger.info(f"✓ Deleted: {filepath}")
+        else:
+            logger.info(f"ℹ Directory does not exist: {raw_dir}")
+        
+        # 3. Delete EDA Parquet folders
+        if os.path.exists(eda_dir):
+            parquet_dirs = [d for d in os.listdir(eda_dir) if os.path.isdir(os.path.join(eda_dir, d))]
+            for d in parquet_dirs:
+                dirpath = os.path.join(eda_dir, d)
+                import shutil
+                shutil.rmtree(dirpath)
+                logger.info(f"✓ Deleted: {dirpath}")
+        else:
+            logger.info(f"ℹ Directory does not exist: {eda_dir}")
+        
+        engine.dispose()
+        logger.info("✅ RESET: Data reset completed successfully")
+        return {"status": "SUCCESS", "message": "Data reset completed"}
+    except Exception as e:
+        logger.error(f"❌ Error during reset: {str(e)}")
+        raise
+

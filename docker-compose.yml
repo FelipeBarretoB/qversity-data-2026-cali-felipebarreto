@@ -22,7 +22,9 @@ services:
       retries: 5
 
   airflow-webserver:
-    image: apache/airflow:2.7.3-python3.11
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
     container_name: airflow_webserver
     depends_on:
       postgres:
@@ -39,6 +41,11 @@ services:
       AIRFLOW_ADMIN_FIRSTNAME: ${AIRFLOW_ADMIN_FIRSTNAME}
       AIRFLOW_ADMIN_LASTNAME: ${AIRFLOW_ADMIN_LASTNAME}
       AIRFLOW_ADMIN_EMAIL: ${AIRFLOW_ADMIN_EMAIL}
+      AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR}
+      AIRFLOW__CORE__PARALLELISM: 2
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 2
+      SPARK_LOCAL_IP: "127.0.0.1"
+      JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true"
     ports:
       - "8080:8080"
     volumes:
@@ -46,7 +53,11 @@ services:
       - ./logs:/opt/airflow/logs
       - ./modules:/opt/airflow/modules
       - ./data/raw:/opt/airflow/data/raw
-      - ./spark:/opt/spark-apps
+      - ./data/EDA:/opt/airflow/data/EDA
+      - ./spark:/opt/airflow/spark
+      - ./dbt:/opt/airflow/dbt       
+      - ./scripts/dbt_silver:/opt/airflow/scripts/dbt_silver 
+      - ./scripts:/opt/airflow/scripts/ 
     command: bash -c "airflow db init && airflow users create --username $AIRFLOW_ADMIN_USERNAME --password $AIRFLOW_ADMIN_PASSWORD --firstname $AIRFLOW_ADMIN_FIRSTNAME --lastname $AIRFLOW_ADMIN_LASTNAME --role Admin --email $AIRFLOW_ADMIN_EMAIL || true && airflow webserver"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
@@ -55,7 +66,9 @@ services:
       retries: 3
 
   airflow-scheduler:
-    image: apache/airflow:2.7.3-python3.11
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
     container_name: airflow_scheduler
     depends_on:
       postgres:
@@ -69,27 +82,24 @@ services:
       AIRFLOW__CORE__DEFAULT_TIMEZONE: ${TZ}
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR}
+      AIRFLOW__CORE__PARALLELISM: 2
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 2
+      SPARK_LOCAL_IP: "127.0.0.1"
+      JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./logs:/opt/airflow/logs
+      - ./modules:/opt/airflow/modules
+      - ./data/raw:/opt/airflow/data/raw
+      - ./data/EDA:/opt/airflow/data/EDA
+      - ./spark:/opt/airflow/spark
+      - ./dbt:/opt/airflow/dbt       
+      - ./scripts/dbt_silver:/opt/airflow/scripts/dbt_silver
+      - ./scripts:/opt/airflow/scripts/ 
+    command: airflow scheduler
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8974/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  dbt:
-    image: ghcr.io/dbt-labs/dbt-postgres:1.7.3
-    container_name: dbt
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      DBT_PROFILES_DIR: /root/.dbt
-      TZ: ${TZ}
-    volumes:
-      - ./dbt:/app
-      - ./dbt/profiles.yml:/root/.dbt/profiles.yml
-    working_dir: /app
-    healthcheck:
-      test: ["CMD", "dbt", "--version"]
       interval: 30s
       timeout: 10s
       retries: 3

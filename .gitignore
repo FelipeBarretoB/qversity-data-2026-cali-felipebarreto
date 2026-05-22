@@ -65,7 +65,9 @@ venv.bak/
 
 # Ignorar contenido de carpetas pero rastrear su estructura
 data/raw/*
+data/EDA/*
 !data/raw/.gitkeep
+!data/EDA/.gitkeep
 
 logs/*
 !logs/.gitkeep
@@ -73,3 +75,11 @@ logs/*
 dags/__pycache__/
 modules/__pycache__/
 scripts/__pycache__/
+
+.user.yml
+.user.yml/
+dbt_modules/
+dbt_packages/
+logs/
+target/
+/dbt/data
