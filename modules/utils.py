@@ -3,14 +3,15 @@ from datetime import datetime
 import csv
 import requests
 import os
+from data_transformer import get_currencies
 
 
 def setup_logger(name, level=logging.INFO):
-    """Configurar logger para módulos"""
+    """Configure logger for modules"""
     logger = logging.getLogger(name)
     logger.setLevel(level)
     
-    # Handler para consola
+    # Console handler
     handler = logging.StreamHandler()
     formatter = logging.Formatter(
         f"[%(asctime)s] [%(name)s] [%(levelname)s] %(message)s",
@@ -22,15 +23,15 @@ def setup_logger(name, level=logging.INFO):
     return logger
 
 def get_timestamp():
-    """Obtener timestamp actual"""
+    """Get the current timestamp"""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 def get_date_partition():
-    """Obtener fecha para particiones (YYYY-MM-DD)"""
+    """Get partition date (YYYY-MM-DD)"""
     return datetime.now().strftime("%Y-%m-%d")
 
 def validate_env_vars(required_vars):
-    """Validar que existan variables de entorno requeridas"""
+    """Validate that required environment variables exist"""
     import os
     missing = [var for var in required_vars if not os.getenv(var)]
     
@@ -42,37 +43,36 @@ def validate_env_vars(required_vars):
 def update_seed_rates():
     csv_path = "/opt/airflow/dbt/data/exchange_rates.csv"
     
-    # Extract target currencies from the container's environment configuration
-    env_currencies = os.getenv("TARGET_CURRENCIES", "USD") 
-    currencies = [curr.strip().upper() for curr in env_currencies.split(",") if curr.strip()]
     
+    currencies = get_currencies()
+
     logger.info("=== Fetching Exchange Rates via Individual Iteration ===")
     logger.info(f"-> Selected target tracking currencies: {currencies}")
     
-    # Dictionary to temporarily collect verified conversion factors
+    # Dictionary used to temporarily collect verified conversion factors
     resolved_rates = {}
     
     for currency in currencies:
-        # 1. Skip network connectivity overhead for the base reference currency
+        # 1. Skip network requests for the base reference currency
         if currency == "USD":
             resolved_rates["USD"] = 1.000000
             logger.info("-> Currency: USD | Rate to USD: 1.000000 (Base Definition)")
             continue
             
-        # 2. Build the targeted endpoint URL dynamically for foreign currencies
+        # 2. Build the target endpoint URL dynamically for foreign currencies
         url = f"https://api.frankfurter.dev/v2/rate/USD/{currency}"
         
         try:
             response = requests.get(url, timeout=10)
             
-            # Verify HTTP codes and JSON payloads explicitly before downstream parsing
+            # Verify HTTP codes and JSON payloads before downstream parsing
             if response.status_code == 200 and "application/json" in response.headers.get("Content-Type", ""):
                 data = response.json()
                 # Extract the numeric metric returned by the API (e.g., 3714.28)
                 api_rate = data.get("rate")
                 
                 if api_rate and float(api_rate) > 0:
-                    # Invert the rate (1 / API_RATE) to determine the dollar value of 1 foreign unit
+                    # Invert the rate (1 / API_RATE) to determine the USD value of one foreign unit
                     resolved_rates[currency] = 1.0 / float(api_rate)
                     logger.info(f"-> Currency: {currency} | API Rate: {api_rate} | Rate to USD: {resolved_rates[currency]:.6f}")
                 else:
@@ -83,7 +83,7 @@ def update_seed_rates():
         except requests.exceptions.RequestException as e:
             logger.warning(f"Network connectivity failed while fetching parameters for {currency}: {e}")
             
-    # 3. Output payload serialization into the designated dbt target seed folder
+    # 3. Serialize the output payload into the designated dbt seed folder
     try:
         os.makedirs(os.path.dirname(csv_path), exist_ok=True)
         
@@ -92,7 +92,7 @@ def update_seed_rates():
             writer.writerow(["currency_code", "exchange_rate_to_usd"])
             
             for currency in currencies:
-                # If the network call succeeded, write the live value; else activate standard fallback parameters
+                # If the network call succeeded, write the live value; otherwise use fallback parameters
                 if currency in resolved_rates:
                     writer.writerow([currency, f"{resolved_rates[currency]:.6f}"])
                 else:
@@ -109,5 +109,5 @@ def update_seed_rates():
         raise
 
 
-# Logger global
+# Global logger
 logger = setup_logger("qversity")

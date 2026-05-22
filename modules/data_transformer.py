@@ -2,7 +2,10 @@
 import logging
 import os
 import shutil
+import json
+import re
 from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame as SparkDataFrame
 
 logger = logging.getLogger(__name__)
 
@@ -21,17 +24,89 @@ from spark_utils import (
     write_staging_silver
 )
 
+# We need this to automatically collect all currency codes so we can later fetch the
+# exchange rates.
+currencies = set()
+CURRENCIES_FILE = "/opt/airflow/data/raw/currencies.json"
+CURRENCIES_LOCK_FILE = "/opt/airflow/data/raw/currencies.lock"
+
+
+def _acquire_currency_lock():
+    """Acquire an exclusive lock for currency file operations when available."""
+    lock_handle = open(CURRENCIES_LOCK_FILE, "a+")
+
+    try:
+        import fcntl
+
+        fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
+    except ImportError:
+        # Non-POSIX environments will rely on atomic replace only.
+        pass
+
+    return lock_handle
+
+
+def _release_currency_lock(lock_handle):
+    """Release the currency file lock."""
+    try:
+        try:
+            import fcntl
+
+            fcntl.flock(lock_handle.fileno(), fcntl.LOCK_UN)
+        except ImportError:
+            pass
+    finally:
+        lock_handle.close()
+
+
+def _persist_currencies():
+    """Persist collected currency codes so other Airflow tasks can read them."""
+    lock_handle = None
+    try:
+        lock_handle = _acquire_currency_lock()
+        os.makedirs(os.path.dirname(CURRENCIES_FILE), exist_ok=True)
+        current_values = _load_currencies_from_disk()
+        merged_values = sorted(current_values.union(currencies))
+
+        temp_file = f"{CURRENCIES_FILE}.tmp"
+        with open(temp_file, "w", encoding="utf-8") as file:
+            json.dump(merged_values, file)
+
+        os.replace(temp_file, CURRENCIES_FILE)
+        currencies.update(merged_values)
+    except Exception as exc:
+        logger.warning(f"Could not persist currency codes to disk: {exc}")
+    finally:
+        if lock_handle:
+            _release_currency_lock(lock_handle)
+
+
+def _load_currencies_from_disk():
+    """Load currency codes from the shared file if it exists."""
+    if not os.path.exists(CURRENCIES_FILE):
+        return set()
+
+    try:
+        with open(CURRENCIES_FILE, "r", encoding="utf-8") as file:
+            values = json.load(file)
+
+        if isinstance(values, list):
+            return {str(value).strip().upper() for value in values if str(value).strip()}
+    except Exception as exc:
+        logger.warning(f"Could not read currency codes from disk: {exc}")
+
+    return set()
 
 def _extract_parquet_file(temp_dir, final_path, table_name):
-    """Extrae archivo .snappy.parquet de carpeta temp a ubicación final
+    """Extracts the single .snappy.parquet file from the temp directory and moves it to the final path.
     
     Args:
-        temp_dir: carpeta donde PySpark escribió el parquet
-        final_path: ruta final del archivo (ej: /opt/airflow/data/EDA/customers.snappy.parquet)
-        table_name: nombre de la tabla (para logging)
+        temp_dir: folder where PySpark wrote the parquet
+        final_path: final path of the file (e.g., /opt/airflow/data/EDA/customers.snappy.parquet)
+        table_name: name of the table (for logging)
     """
     try:
-        # Buscar el archivo .snappy.parquet en la carpeta temp
+        # Search for the .snappy.parquet file in the temp folder
         found = False
         for file in os.listdir(temp_dir):
             if file.endswith('.snappy.parquet'):
@@ -43,17 +118,18 @@ def _extract_parquet_file(temp_dir, final_path, table_name):
         if not found:
             raise FileNotFoundError(f"No .snappy.parquet file found in {temp_dir}")
         
-        # Eliminar carpeta temporal
+        # Remove temporary folder
         shutil.rmtree(temp_dir)
-        logger.info(f" Archivo extraído: {final_path}")
+        logger.info(f" File extracted: {final_path}")
     except Exception as e:
-        logger.error(f" Error extrayendo archivo parquet para {table_name}: {str(e)}")
+        logger.error(f" Error extracting parquet file for {table_name}: {str(e)}")
         raise
 
 
 def _init_spark_and_bronze_data(postgres_user, postgres_password, postgres_db):
-    """Inicializa sesión Spark y lee datos de bronze una sola vez.
-    Retorna: (spark, bronze_df)
+    """
+    Start Spark session and read bronze data from PostgreSQL. This is a shared initialization step for all flattening tasks to avoid redundant connections and reads.
+    returns a tuple of (spark_session, bronze_dataframe) that can be used by the individual flattening tasks.
     """
     
     spark = create_spark_session()
@@ -94,7 +170,7 @@ def flatten_customers_task(postgres_user, postgres_password, postgres_db, output
         if spark:
             try:
                 spark.stop()
-                logger.info(" Sesión de Spark para CUSTOMERS liberada exitosamente.")
+                logger.info(" Spark session for CUSTOMERS released successfully.")
             except Exception as stop_error:
                 logger.warning(f" No se pudo cerrar Spark limpiamente: {str(stop_error)}")
 
@@ -109,7 +185,7 @@ def flatten_accounts_task(postgres_user, postgres_password, postgres_db, output_
         df_accounts = flatten_accounts(bronze_df)
         write_staging_silver(spark, postgres_user, postgres_password, postgres_db, df_accounts, "accounts")
         count = df_accounts.count()
-        
+        clean_and_add_currency_code(df_accounts, "currency")
         os.makedirs(output_path, exist_ok=True)
         temp_dir = f"{output_path}/accounts_temp"
         df_accounts.coalesce(1).write.mode("overwrite").parquet(temp_dir)
@@ -125,7 +201,7 @@ def flatten_accounts_task(postgres_user, postgres_password, postgres_db, output_
         if spark:
             try:
                 spark.stop()
-                logger.info(" Sesión de Spark para ACCOUNTS liberada exitosamente.")
+                logger.info(" Spark session for ACCOUNTS released successfully.")
             except Exception as stop_error:
                 logger.warning(f" No se pudo cerrar Spark limpiamente: {str(stop_error)}")
 
@@ -139,7 +215,7 @@ def flatten_transactions_task(postgres_user, postgres_password, postgres_db, out
         df_transactions = flatten_transactions(bronze_df)
         write_staging_silver(spark, postgres_user, postgres_password, postgres_db, df_transactions, "transactions")
         count = df_transactions.count()
-        
+        clean_and_add_currency_code(df_transactions, "currency")
         os.makedirs(output_path, exist_ok=True)
         temp_dir = f"{output_path}/transactions_temp"
         df_transactions.coalesce(1).write.mode("overwrite").parquet(temp_dir)
@@ -155,7 +231,7 @@ def flatten_transactions_task(postgres_user, postgres_password, postgres_db, out
         if spark:
             try:
                 spark.stop()
-                logger.info(" Sesión de Spark para TRANSACTIONS liberada exitosamente.")
+                logger.info(" Spark session for TRANSACTIONS released successfully.")
             except Exception as stop_error:
                 logger.warning(f" No se pudo cerrar Spark limpiamente: {str(stop_error)}")
 
@@ -170,7 +246,7 @@ def flatten_loans_task(postgres_user, postgres_password, postgres_db, output_pat
         df_loans = flatten_loans(bronze_df)
         write_staging_silver(spark, postgres_user, postgres_password, postgres_db, df_loans, "loans")
         count = df_loans.count()
-        
+        clean_and_add_currency_code(df_loans, "currency")
         
         os.makedirs(output_path, exist_ok=True)
         temp_dir = f"{output_path}/loans_temp"
@@ -187,7 +263,7 @@ def flatten_loans_task(postgres_user, postgres_password, postgres_db, output_pat
         if spark:
             try:
                 spark.stop()
-                logger.info(" Sesión de Spark para LOANS liberada exitosamente.")
+                logger.info(" Spark session for LOANS released successfully.")
             except Exception as stop_error:
                 logger.warning(f" No se pudo cerrar Spark limpiamente: {str(stop_error)}")
 
@@ -201,7 +277,7 @@ def flatten_credit_info_task(postgres_user, postgres_password, postgres_db, outp
         
         df_credit_info = flatten_credit_info(bronze_df)
         write_staging_silver(spark, postgres_user, postgres_password, postgres_db, df_credit_info, "credit_info")
-
+        clean_and_add_currency_code(df_credit_info, "currency")
         count = df_credit_info.count()
         
         os.makedirs(output_path, exist_ok=True)
@@ -219,7 +295,7 @@ def flatten_credit_info_task(postgres_user, postgres_password, postgres_db, outp
         if spark:
             try:
                 spark.stop()
-                logger.info(" Sesión de Spark para CREDIT_INFO liberada exitosamente.")
+                logger.info(" Spark session for CREDIT_INFO released successfully.")
             except Exception as stop_error:
                 logger.warning(f" No se pudo cerrar Spark limpiamente: {str(stop_error)}")
 
@@ -251,6 +327,68 @@ def flatten_digital_engagement_task(postgres_user, postgres_password, postgres_d
         if spark:
             try:
                 spark.stop()
-                logger.info(" Sesión de Spark para DIGITAL_ENGAGEMENT liberada exitosamente.")
+                logger.info(" Spark session for DIGITAL_ENGAGEMENT released successfully.")
             except Exception as stop_error:
                 logger.warning(f" No se pudo cerrar Spark limpiamente: {str(stop_error)}")
+
+def clean_and_add_currency_code(df, column_name):
+    """
+    Cleans the currency code in a specified column and adds the
+    3-letter uppercase ISO-like code to the `currencies` set.
+    Removes any digits or characters that are not uppercase letters A-Z.
+    """
+    # Support both pandas DataFrame and PySpark DataFrame.
+    iterable = []
+    # Try pandas-like access first
+    try:
+        # pandas DataFrame support
+        currencie_codes = df[column_name].fillna('').astype(str)
+        iterable = list(currencie_codes)
+    except Exception:
+        # Fallback to PySpark DataFrame handling
+        try:
+            
+
+            if isinstance(df, SparkDataFrame):
+                # Use distinct to limit collected values
+                rows = df.select(column_name).distinct().collect()
+                iterable = [row[0] if row and len(row) > 0 else '' for row in rows]
+            else:
+                # As a last resort, attempt to iterate over the column (may fail)
+                currencie_codes = df[column_name]
+                for val in currencie_codes:
+                    iterable.append(str(val) if val is not None else '')
+        except Exception:
+            iterable = []
+
+    for code in iterable:
+        # Normalize to string and trim whitespace
+        if code is None:
+            continue
+        code = str(code).strip()
+        # Uppercase and remove any character that is not A-Z
+        code = re.sub(r'[^A-Z]', '', code.upper())
+
+        if code and len(code) >= 3:
+            currencies.add(code[:3])
+
+    _persist_currencies()
+    
+
+def get_currencies():
+    """Returns the set of currency codes found in the tables."""
+    disk_currencies = _load_currencies_from_disk()
+
+    if disk_currencies:
+        logger.info(f"Current collected currency codes loaded from disk: {disk_currencies}")
+        currencies.update(disk_currencies)
+    else:
+        logger.info(f"Current collected currency codes in memory: {currencies}")
+
+    env_currencies = os.getenv("TARGET_CURRENCIES", "")
+    if not currencies and env_currencies:
+        env_values = {value.strip().upper() for value in env_currencies.split(",") if value.strip()}
+        logger.info(f"Fallback currency codes loaded from TARGET_CURRENCIES: {env_values}")
+        currencies.update(env_values)
+
+    return currencies

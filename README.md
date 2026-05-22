@@ -1,15 +1,15 @@
 # Qversity Data Stack - Cali
 
-Data pipeline con PostgreSQL, Apache Airflow, PySpark y dbt.
+Data pipeline with PostgreSQL, Apache Airflow, PySpark, and dbt.
 
-## 🏗️ Arquitectura
+## Architecture
 
 ```
 S3 (fintech_banking_dataset.json)
   ↓
 [Airflow DAG: qversity_dag]
   ├─ Task 1: download_data (desde S3)
-  ├─ Task 2: save_raw_json (validación, deduplicación)
+  ├─ Task 2: save_raw_json (validation, deduplication)
   ├─ Task 3: upload_to_bronze (PostgreSQL JSONB)
   └─ Task 4: flatten_to_silver (PySpark)
       ↓
@@ -24,58 +24,58 @@ S3 (fintech_banking_dataset.json)
       ↓
   [dbt] → gold schema (transformations, aggregations)
       ↓
-  [PowerBI] → Dashboard 4 páginas
+  [PowerBI] → 4-page dashboard
 ```
 
-## 📊 Flujo de Datos
+## Data Flow
 
-### Paso 1: Ingest (Airflow)
-- **Task 1**: Descarga JSON de S3 (5,100 registros por run)
-- **Task 2**: Valida (≥1000 registros) y deduplica (hash comparison)
-- **Task 3**: Carga a `bronze.raw_fintech_data` como JSONB
+### Step 1: Ingest (Airflow)
+- **Task 1**: Download JSON from S3 (5,100 records per run)
+- **Task 2**: Validate (>=1000 records) and deduplicate (hash comparison)
+- **Task 3**: Load into `bronze.raw_fintech_data` as JSONB
 
-### Paso 2: Flatten (PySpark)
-- **Task 4**: Lee de bronze, desanida arrays y objetos en 6 tablas silver:
+### Step 2: Flatten (PySpark)
+- **Task 4**: Read from bronze, flatten arrays and objects into 6 silver tables:
 
-| Tabla | Tipo | Registros | Descripción |
+| Table | Type | Records | Description |
 |-------|------|-----------|-------------|
-| customers | Nivel 1 | ~5,100 | Atributos principales |
-| accounts | Nivel 2A | ~15,000 | Cuentas (array explodido) |
-| transactions | Nivel 2B | ~75,000 | Transacciones (array explodido) |
-| loans | Nivel 2C | ~7,500 | Préstamos (array explodido) |
-| credit_info | Nivel 3A | ~5,100 | Crédito (objeto anidado) |
-| digital_engagement | Nivel 3B | ~5,100 | Engagement (objeto anidado) |
+| customers | Level 1 | ~5,100 | Main attributes |
+| accounts | Level 2A | ~15,000 | Accounts (exploded array) |
+| transactions | Level 2B | ~75,000 | Transactions (exploded array) |
+| loans | Level 2C | ~7,500 | Loans (exploded array) |
+| credit_info | Level 3A | ~5,100 | Credit (nested object) |
+| digital_engagement | Level 3B | ~5,100 | Engagement (nested object) |
 
-### Paso 3: Transformations (dbt)
-- Lee de silver, crea modelos gold
-- Agregaciones, métricas, hechos/dimensiones
+### Step 3: Transformations (dbt)
+- Read from silver and create gold models
+- Aggregations, metrics, facts/dimensions
 
-### Paso 4: Analytics (PowerBI)
-- Conecta a gold schema
-- Dashboard 4 páginas
+### Step 4: Analytics (PowerBI)
+- Connect to the gold schema
+- 4-page dashboard
 
-## 🚀 Quick Start
+## Quick Start
 
 ```bash
-# Reiniciar infraestructura
+# Restart infrastructure
 docker compose down
 docker compose up -d
 
-# Acceder a Airflow
+# Access Airflow
 # URL: http://localhost:8080
-# Usuario: admin / admin123
+# User: admin / admin123
 
-# Acceder a PostgreSQL
+# Access PostgreSQL
 # Host: localhost:5432
-# Usuario: postgres / postgres123
+# User: postgres / postgres123
 # DB: airflow_db
 ```
 
-## 📁 Estructura de Carpetas
+## Folder Structure
 
 ```
 dags/
-  └── qversity_dag.py (ÚNICO DAG con 4 tasks)
+  └── qversity_dag.py (single DAG with 4 tasks)
 
 spark/
   └── flatten.py (PySpark flatten logic)
@@ -98,9 +98,9 @@ logs/
   └── (Airflow logs)
 ```
 
-## 🔧 Configuración
+## Configuration
 
-Todas las variables están en `.env`:
+All variables are in `.env`:
 - POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB
 - AIRFLOW_ADMIN_*
 - DATA_LINK_URL

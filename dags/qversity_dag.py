@@ -100,7 +100,7 @@ def task_upload_postgres(ti):
     except AirflowSkipException:
         raise
     except:
-        # Si no puede obtener XCom (task anterior fue skipped), también salta
+        # If it cannot get XCom (the previous task was skipped), skip as well
         raise AirflowSkipException("Skipping upload, data discarted")
     
     # Procede con el upload
@@ -216,9 +216,6 @@ with DAG(
     tags=['data_pipeline'],
 ) as qversity_dag:
     
-    
-
-    
 
     reset_task = PythonOperator(
         task_id='reset_data',
@@ -243,6 +240,7 @@ with DAG(
         python_callable=task_upload_postgres,
         doc='Task 3: Upload to PostgreSQL bronze'
     )
+    
     
     #The following flatten task can be run in parallel since they are independent, but all depend on the upload_db_task
     #I have only tested parallel execution with the LocalExecutor
@@ -352,14 +350,19 @@ with DAG(
         doc="Task 17: Clean digital_engagement with dbt"
     )
 
+    
     # 1. Initial Linear Flow
     reset_task >> download_task >> save_raw_task >> upload_db_task
     
     # 2. Parallel fan-out for extraction (Bronze -> Silver Raw)
     upload_db_task >> [flatten_customers, flatten_accounts, flatten_transactions, 
                        flatten_loans, flatten_credit_info, flatten_digital_engagement]
-    
+
+
     # 3. Preparation of global dbt dependencies and seeds
+    [flatten_transactions, flatten_loans, flatten_credit_info, flatten_accounts] >> load_seed_rates_task
+
+    
     load_seed_rates_task >> [clean_accounts_task, clean_loans_task, clean_transactions_task]
     
     load_dbt_dependencies_task >> [clean_customers_task, clean_accounts_task, clean_transactions_task,

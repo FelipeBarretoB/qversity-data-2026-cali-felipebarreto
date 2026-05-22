@@ -1,1 +1,1 @@
-﻿# Módulos reutilizables para Qversity Data Pipeline
+﻿# Reusable modules for the Qversity Data Pipeline

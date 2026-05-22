@@ -1,7 +1,7 @@
 """
-PySpark utilities para flattening de datos JSONB
-Separa cada nivel de nesting en DataFrames independientes
-Lee directamente de postgres.bronze (datos ya cargados)
+PySpark utilities for flattening JSONB data.
+Separates each nesting level into independent DataFrames.
+Reads directly from postgres.bronze (already loaded data).
 """
 import logging
 from random import randint 
@@ -19,10 +19,10 @@ from typing import Dict
 logger = logging.getLogger(__name__)
 
 def create_spark_session(task_name="DataFlatten"):
-    """Crea sesión de Spark aislada con driver de PostgreSQL"""
+    """Create an isolated Spark session with PostgreSQL driver support"""
     
-    #When switching from the SequentialExecutor to the LocalExecutor, Spark UI port conflicts can occur if multiple tasks run in parallel.
-    #To mitigate this, we can assign a random port and name for the Spark UI for each session.
+    # When switching from the SequentialExecutor to the LocalExecutor, Spark UI port conflicts can occur if multiple tasks run in parallel.
+    # To mitigate this, we can assign a random port and name for the Spark UI for each session.
     random_ui_port = randint(4040, 4150)
     
     return SparkSession.builder \
@@ -364,7 +364,7 @@ def process_and_save_flattened_data(spark: SparkSession, postgres_user: str,
                                     output_path: str = "/opt/airflow/data/EDA"):
     """
     Orquesta todo el proceso de flatten y guarda en archivos Parquet (EDA)
-    NO guarda en PostgreSQL, solo explora en archivos para análisis
+    Does not save to PostgreSQL; it only explores files for analysis.
     """
     
     print("="*80)
@@ -372,55 +372,55 @@ def process_and_save_flattened_data(spark: SparkSession, postgres_user: str,
     print("="*80)
     
     # 1. Leer datos de bronze
-    print("\nLeyendo datos de PostgreSQL bronze.raw_fintech_data...")
+    print("\nReading data from PostgreSQL bronze.raw_fintech_data...")
     df_raw = read_bronze_data(spark, postgres_user, postgres_password, postgres_db, host, port)
     print(f"    Total registros: {df_raw.count()}")
     
-    # 2. Flatten nivel 1: Customers
-    print("\nHaciendo flatten NIVEL 1: CUSTOMERS (atributos principales)...")
+    # 2. Flatten level 1: Customers
+    print("\nFlattening LEVEL 1: CUSTOMERS (main attributes)...")
     df_customers = flatten_customers(df_raw)
     customers_count = df_customers.count()
-    print(f"    Registros de clientes: {customers_count}")
-    print("\n   Esquema:")
+    print(f"    Customer records: {customers_count}")
+    print("\n   Schema:")
     df_customers.printSchema()
     
-    # 3. Flatten nivel 2: Arrays
-    print("\n3️  Haciendo flatten NIVEL 2A: ACCOUNTS (array de cuentas)...")
+    # 3. Flatten level 2: Arrays
+    print("\n3️  Flattening LEVEL 2A: ACCOUNTS (accounts array)...")
     df_accounts = flatten_accounts(df_raw)
     accounts_count = df_accounts.count()
-    print(f"    Total cuentas: {accounts_count}")
-    print("\n   Esquema:")
+    print(f"    Total accounts: {accounts_count}")
+    print("\n   Schema:")
     df_accounts.printSchema()
     
-    print("\n3️  Haciendo flatten NIVEL 2B: TRANSACTIONS (array de transacciones)...")
+    print("\n3️  Flattening LEVEL 2B: TRANSACTIONS (transactions array)...")
     df_transactions = flatten_transactions(df_raw)
     transactions_count = df_transactions.count()
-    print(f"    Total transacciones: {transactions_count}")
-    print("\n   Esquema:")
+    print(f"    Total transactions: {transactions_count}")
+    print("\n   Schema:")
     df_transactions.printSchema()
     
-    print("\n3️  Haciendo flatten NIVEL 2C: LOANS (array de préstamos)...")
+    print("\n3️  Flattening LEVEL 2C: LOANS (loans array)...")
     df_loans = flatten_loans(df_raw)
     loans_count = df_loans.count()
-    print(f"    Total préstamos: {loans_count}")
-    print("\n   Esquema:")
+    print(f"    Total loans: {loans_count}")
+    print("\n   Schema:")
     df_loans.printSchema()
     
-    # 4. Flatten nivel 3: Nested objects
-    print("\n4️  Haciendo flatten NIVEL 3A: CREDIT_INFO (objeto anidado)...")
+    # 4. Flatten level 3: Nested objects
+    print("\n4️  Flattening LEVEL 3A: CREDIT_INFO (nested object)...")
     df_credit_info = flatten_credit_info(df_raw)
-    print(f"    Registros de crédito: {df_credit_info.count()}")
-    print("\n   Esquema:")
+    print(f"    Credit records: {df_credit_info.count()}")
+    print("\n   Schema:")
     df_credit_info.printSchema()
     
-    print("\n4️  Haciendo flatten NIVEL 3B: DIGITAL_ENGAGEMENT (objeto anidado)...")
+    print("\n4️  Flattening LEVEL 3B: DIGITAL_ENGAGEMENT (nested object)...")
     df_digital_engagement = flatten_digital_engagement(df_raw)
-    print(f"    Registros de engagement: {df_digital_engagement.count()}")
-    print("\n   Esquema:")
+    print(f"    Engagement records: {df_digital_engagement.count()}")
+    print("\n   Schema:")
     df_digital_engagement.printSchema()
     
-    # 5. Guardar en archivos Parquet (EDA)
-    print(f"\n5️  Guardando DataFrames como Parquet en {output_path}...")
+    # 5. Save as Parquet files (EDA)
+    print(f"\n5️  Saving DataFrames as Parquet in {output_path}...")
     
     save_to_parquet = lambda df, table_name: df.write \
         .mode("overwrite") \
@@ -450,39 +450,39 @@ def process_and_save_flattened_data(spark: SparkSession, postgres_user: str,
         raise
     
     print("\n" + "="*80)
-    print(" RESUMEN DE DATAFRAMES CREADOS (EN ARCHIVOS EDA):")
+    print(" DATAFRAME SUMMARY (IN EDA FILES):")
     print("="*80)
     
     summary = {
         "customers": {
             "count": customers_count,
-            "description": "Atributos principales de clientes"
+            "description": "Main customer attributes"
         },
         "accounts": {
             "count": accounts_count,
-            "description": "Cuentas bancarias por cliente"
+            "description": "Bank accounts per customer"
         },
         "transactions": {
             "count": transactions_count,
-            "description": "Transacciones por cliente"
+            "description": "Transactions per customer"
         },
         "loans": {
             "count": loans_count,
-            "description": "Préstamos por cliente"
+            "description": "Loans per customer"
         },
         "credit_info": {
             "count": df_credit_info.count(),
-            "description": "Información de crédito por cliente"
+            "description": "Credit information per customer"
         },
         "digital_engagement": {
             "count": df_digital_engagement.count(),
-            "description": "Comportamiento digital por cliente"
+            "description": "Digital behavior per customer"
         }
     }
     
     for table, info in summary.items():
-        print(f"\n📋 {table.upper()}")
-        print(f"   Registros: {info['count']:,}")
+        print(f"\n{table.upper()}")
+        print(f"   Records: {info['count']:,}")
         print(f"   Archivo: {output_path}/{table}/")
         print(f"   {info['description']}")
     

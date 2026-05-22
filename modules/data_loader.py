@@ -41,7 +41,7 @@ def get_latest_raw_file(output_dir="/opt/airflow/data/raw"):
             logger.info(f"There are no JSON files in {output_dir}")
             return None
         
-        # Ordena por fecha y retorna el más reciente
+        # Sort by date and return the most recent file
         latest_file = sorted(json_files)[-1]
         filepath = os.path.join(output_dir, latest_file)
         logger.info(f"Most recent file found: {latest_file}")
@@ -56,7 +56,7 @@ def get_normalized_json_hash(data):
     This way it compares only the content, not the formatting
     """
     try:
-        # Serializa sin espacios (separators compactos)
+        # Serialize without spaces (compact separators)
         normalized_json = json.dumps(data, separators=(',', ':'), sort_keys=True)
         hash_md5 = hashlib.md5(normalized_json.encode()).hexdigest()
         return hash_md5
@@ -96,7 +96,7 @@ def compare_with_latest(data, output_dir="/opt/airflow/data/raw"):
             logger.info("There is no previous file to compare with (first run)")
             return False, "First download (no comparison)", None
         
-        # Lee el archivo anterior y calcula hash normalizado
+        # Read the previous file and calculate its normalized hash
         try:
             with open(latest_filepath, 'r') as f:
                 latest_data = json.load(f)
@@ -105,7 +105,7 @@ def compare_with_latest(data, output_dir="/opt/airflow/data/raw"):
             logger.warning(f"Error reading previous file: {str(e)}")
             return False, "Error reading previous file", None
         
-        # Calcula hash normalizado de los nuevos datos
+        # Calculate the normalized hash of the new data
         new_hash = get_normalized_json_hash(data)
         
         if new_hash == latest_hash:
@@ -118,7 +118,7 @@ def compare_with_latest(data, output_dir="/opt/airflow/data/raw"):
         logger.info(f"   New hash:    {new_hash}")
         return False, "Different data (will be processed)", latest_filepath
     except Exception as e:
-        logger.error(f"❌ Error in comparison: {str(e)}")
+        logger.error(f"Error in comparison: {str(e)}")
         return False, str(e), None
 
 
@@ -135,19 +135,19 @@ def save_raw_json_to_file(data, output_dir="/opt/airflow/data/raw"):
     try:
         os.makedirs(output_dir, exist_ok=True)
         
-        # Validación 1: Verificar cantidad de registros
+        # Validation 1: Check record count
         is_valid, validation_msg = validate_data(data)
         if not is_valid:
             logger.error(f"{validation_msg} - Data saving aborted")
             return None, validation_msg
         
-        # Validación 2: Comparar con archivo anterior
+        # Validation 2: Compare with previous file
         are_identical, comparison_msg, _ = compare_with_latest(data, output_dir)
         if are_identical:
             logger.error(f"{comparison_msg} - Data saving aborted")
             return None, comparison_msg
         
-        # Si pasan todas las validaciones, guarda el archivo
+        # If all validations pass, save the file
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"fintech_data_{timestamp}.json"
         filepath = os.path.join(output_dir, filename)
@@ -159,7 +159,7 @@ def save_raw_json_to_file(data, output_dir="/opt/airflow/data/raw"):
         logger.info(f"Records saved: {len(data) if isinstance(data, list) else 1}")
         return filepath, "File saved successfully"
     except Exception as e:
-        logger.error(f"❌ Error saving JSON: {str(e)}")
+        logger.error(f"Error saving JSON: {str(e)}")
         raise
 
 def upload_json_to_postgres(data, postgres_user, postgres_password, postgres_db, schema="bronze", table="raw_fintech_data"):
@@ -172,7 +172,7 @@ def upload_json_to_postgres(data, postgres_user, postgres_password, postgres_db,
         
         engine = create_engine(db_url)
         
-        # Si data es una lista, procesa cada registro
+        # If data is a list, process each record
         if isinstance(data, list):
             records_count = 0
             for record in data:
@@ -185,7 +185,7 @@ def upload_json_to_postgres(data, postgres_user, postgres_password, postgres_db,
                     records_count += 1
             logger.info(f"{records_count} records inserted into {schema}.{table}")
         else:
-            # Si es un objeto único
+            # If it is a single object
             with engine.begin() as connection:
                 insert_query = text(f"""
                     INSERT INTO {schema}.{table} (data, load_timestamp)
@@ -211,7 +211,7 @@ def reset_data(postgres_user, postgres_password, postgres_db, raw_dir="/opt/airf
     3. Deletes all Parquet folders in /opt/airflow/data/EDA
     """
     try:
-        logger.info("🔄 RESET: Starting data reset...")
+        logger.info("RESET: Starting data reset...")
         
         # 1. Truncate bronze table
         db_url = f"postgresql://{postgres_user}:{postgres_password}@postgres:5432/{postgres_db}"
@@ -220,7 +220,7 @@ def reset_data(postgres_user, postgres_password, postgres_db, raw_dir="/opt/airf
         with engine.begin() as connection:
             truncate_query = text("TRUNCATE TABLE bronze.raw_fintech_data;")
             connection.execute(truncate_query)
-        logger.info("✓ Truncated: bronze.raw_fintech_data")
+        logger.info(" Truncated: bronze.raw_fintech_data")
         
         # 2. Delete raw JSON files
         if os.path.exists(raw_dir):
@@ -228,9 +228,9 @@ def reset_data(postgres_user, postgres_password, postgres_db, raw_dir="/opt/airf
             for f in json_files:
                 filepath = os.path.join(raw_dir, f)
                 os.remove(filepath)
-                logger.info(f"✓ Deleted: {filepath}")
+                logger.info(f" Deleted: {filepath}")
         else:
-            logger.info(f"ℹ Directory does not exist: {raw_dir}")
+            logger.info(f"Directory does not exist: {raw_dir}")
         
         # 3. Delete EDA Parquet folders
         if os.path.exists(eda_dir):
@@ -239,14 +239,14 @@ def reset_data(postgres_user, postgres_password, postgres_db, raw_dir="/opt/airf
                 dirpath = os.path.join(eda_dir, d)
                 import shutil
                 shutil.rmtree(dirpath)
-                logger.info(f"✓ Deleted: {dirpath}")
+                logger.info(f" Deleted: {dirpath}")
         else:
-            logger.info(f"ℹ Directory does not exist: {eda_dir}")
+            logger.info(f" Directory does not exist: {eda_dir}")
         
         engine.dispose()
-        logger.info("✅ RESET: Data reset completed successfully")
+        logger.info("RESET: Data reset completed successfully")
         return {"status": "SUCCESS", "message": "Data reset completed"}
     except Exception as e:
-        logger.error(f"❌ Error during reset: {str(e)}")
+        logger.error(f" Error during reset: {str(e)}")
         raise
 
