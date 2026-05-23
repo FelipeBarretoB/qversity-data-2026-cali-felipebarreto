@@ -90,14 +90,13 @@ set -e # Exit immediately if dbt returns a non-zero status code
 
 echo "=== Starting dbt Transformations ==="
 
-dbt seed --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt --target dev
 # Execute dbt run pointing only to the accounts model file
 dbt run --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt --target dev --select accounts
 
 echo "=== dbt Transformations Completed Successfully ==="
 ```
 
-This one is for the silver accounts model, as you can see it has two dbt commands, one is for the seeds, which loads the exchange rates csv file into the database, and the other is for running the accounts model, which creates the accounts table in the silver schema. 
+This one is for the silver accounts model, it runs a dbt command to run the account model.
 
 The --project-dir and --profiles-dir flags are used to specify the location of the dbt project and profiles, which are necessary for dbt to run. The --target flag is used to specify the target environment, which is dev in this case. The --select flag is used to specify which model to run, in this case, it's the accounts model.
 
@@ -593,3 +592,5 @@ The SequentialExecutor was tested with all jobs, however, I do not recommend it 
 ## Other relevant information
 
 The guide document did state to use apache/airflow:2.7.3-python3.11, however I had some issues with spark in this image, as by default it does not come with java, and spark needs java. So, that's why there's a custom Dockerfile, it still uses apache/airflow:2.7.3-python3.11 as the base image, but it adds a jre for spark and some permissions to make sure airflow and spark can accesses and create the necessary files and folders.
+
+Also, I have encountered problems after pulling and running the project from another directory that I never encountered before, for example, dbt now doesn't like multiple workers calling dbt seed at the same time. I never encountered this problem before, this does not give me high hopes for previous version of this project, if you encounter this problem, try running it as a SequentialExecuter, this should avoid any issues with parallelism.
