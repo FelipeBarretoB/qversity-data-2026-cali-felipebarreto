@@ -25,6 +25,7 @@ def load_seed_rates():
         raise RuntimeError(f"dbt seed load execution script failed: {result.stderr}")
     logger.info("dbt seed loading completed successfully.")
 
+    
 def load_dbt_dependencies():
     """
     Executes the dbt deps command to install dependencies for the dbt project.

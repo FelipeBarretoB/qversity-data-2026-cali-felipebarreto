@@ -439,8 +439,6 @@ with DAG(
 
     [clean_transactions_task, 
      clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_customer_engagement_task
-    
-    
 
    
 
