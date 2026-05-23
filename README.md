@@ -540,11 +540,11 @@ I could not fit this one in one dashboard, so we have two here.
 
 ![Transaction Patterns1](powerbi/screenshots/Transaction_patterns1.png)
 
-![Transaction Patterns2](powerbi/screenshots/Transaction_patterns2.png)
+![Transaction Patterns2](powerbi/screenshots/Transactional_patterns2.png)
 
 - Digital Engagement:
 
-![Digital Engagement](powerbi/screenshots/Digital_Engagement.png)
+![Digital Engagement](powerbi/screenshots/Digital_engagement.png)
 
 - Product Analysis:
 
