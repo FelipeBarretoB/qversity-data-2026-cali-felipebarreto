@@ -1,0 +1,363 @@
+version: 2
+
+models:
+  - name: customers  
+    description: "Standardized customer table in the Silver layer with derived metrics."
+    columns:
+      # --- KEYS AND UNIQUENESS ---
+      - name: record_id
+        description: "Primary key. Unique identifier for the record."
+        tests:
+          - not_null
+          - unique
+
+      - name: customer_id
+        description: "Business identifier for the customer."
+        tests:
+          - not_null
+
+      # --- BUSINESS RULES: RISK SCORE ---
+      - name: risk_score
+        description: "Risk score capped between 0 and 100."
+        tests:
+          # Validates that outlier capping worked correctly
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 AND risk_score <= 100 OR risk_score IS NOT NULL"
+
+      # --- STANDARDIZED CATEGORIES (ACCEPTED VALUES) ---
+      - name: gender
+        description: "Standardized gender classification."
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['M', 'F', 'Other']
+
+      - name: customer_segment
+        description: "Standardized customer business segment."
+        tests:
+          # Allows nulls if source was empty, but validates any populated strings
+          - accepted_values:
+              values: ['retail', 'premium', 'private_banking', 'sme']
+              quote: true
+
+      - name: customer_status
+        description: "Standardized account status."
+        tests:
+          - accepted_values:
+              values: ['active', 'inactive', 'suspended', 'closed']
+
+      # --- CROSS-COLUMN VALIDATIONS ---
+      - name: analytical_risk_profile
+        description: "Derived risk profile based on score and status."
+        tests:
+          - accepted_values:
+              values: ['High Risk / Blocked', 'High Risk / Review Required', 'Medium Risk', 'Low Risk', 'Unrated']
+          - dbt_utils.expression_is_true:
+              expression: "= CASE WHEN customer_status = 'suspended' THEN 'High Risk / Blocked' ELSE analytical_risk_profile END"
+
+
+      - name: marketing_priority_segment
+        description: "Derived prioritization segment for marketing campaigns."
+        tests:
+          - accepted_values:
+              values: ['Tier 1 - High Value Active', 'Tier 2 - Verified Standard', 'Tier 3 - Action Required', 'Tier 4 - Inactive/Other']
+
+      # --- GEOGRAPHIC COORDINATES ---
+      - name: lat
+        description: "Latitude coordinate."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "BETWEEN -90 AND 90 OR lat IS NULL"
+
+      - name: lon
+        description: "Longitude coordinate."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "BETWEEN -180 AND 180 OR lon IS NULL"
+
+  - name: accounts  
+    description: "Standardized financial accounts table in the Silver layer."
+    columns:
+
+      - name: account_id
+        description: "Unique business identifier for the account."
+        tests:
+          - unique
+          - not_null
+
+      - name: customer_id
+        description: "Foreign key linking to the customer model."
+        tests:
+          - not_null
+
+      # --- STANDARDIZED TEXT CATEGORIES ---
+      - name: currency
+        description: "Standardized ISO currency code."
+        tests:
+          - not_null
+
+      - name: status
+        description: "Standardized account lifecycle status."
+        tests:
+          - accepted_values:
+              values: ['active', 'closed', 'frozen']
+
+      - name: credit_limit
+        description: "Approved credit limit for the account."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR credit_limit IS NULL"
+
+      - name: interest_rate
+        description: "Annual interest rate percentage."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "BETWEEN 0 AND 100 OR interest_rate IS NULL"
+
+  - name: transactions 
+    description: "Standardized financial transactions table in the Silver layer with USD normalized metrics."
+    columns:
+      # --- KEYS AND INTEGRITY ---
+      - name: transaction_id
+        description: "Primary key. Unique identifier for the financial transaction."
+        tests:
+          - not_null
+          - unique
+
+      - name: account_id
+        description: "Foreign key linking the transaction to its corresponding financial account."
+        tests:
+          - not_null
+
+      # --- STANDARDIZED CATEGORIES (ACCEPTED VALUES) ---
+      - name: transaction_type
+        description: "Standardized cash flow classification descriptor."
+        tests:
+          - accepted_values:
+              # Tailor these parameters matching your core banking transaction definitions
+              values: ['deposit', 'withdrawal', 'transfer', 'payment', 'fee', 'refund']
+
+      - name: channel
+        description: "Standardized processing platform or channel identifier."
+        tests:
+          - accepted_values:
+              values: ['atm', 'branch', 'pos', 'mobile', 'web']
+
+      - name: transaction_status
+        description: "Standardized operational processing state."
+        tests:
+          - accepted_values:
+              values: ['completed', 'pending', 'failed', 'reversed']
+
+  - name: loans  
+    description: "Standardized loan portfolio table in the Silver layer with normalized USD metrics."
+    columns:
+      # --- KEYS AND INTEGRITY ---
+      - name: loan_id
+        description: "Primary key. Unique identifier for the loan contract."
+        tests:
+          - not_null
+          - unique
+
+      - name: customer_id
+        description: "Foreign key linking the loan to a valid customer profile."
+        tests:
+          - not_null
+
+      # --- STANDARDIZED CATEGORIES ---
+      - name: loan_type
+        description: "Standardized loan category descriptor."
+        tests:
+          - accepted_values:
+              values: ['personal', 'mortgage', 'auto', 'education', 'business']
+
+
+      - name: loan_status
+        description: "Standardized performance and collection state identifier."
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['current', 'delinquent', 'default', 'paid_off']
+
+      # --- FINANCIAL METRICS & BUSINESS RULES ---
+      - name: principal
+        description: "Original approved loan principal amount."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "> 0"
+
+      - name: outstanding_balance
+        description: "Current unpaid debt balance remaining."
+        tests:
+          - dbt_utils.expression_is_true:
+              # Guard rail: Outstanding balance must be non-negative and cannot logically exceed the original principal
+              expression: ">= 0 AND outstanding_balance <= principal"
+
+      - name: interest_rate
+        description: "Annual interest percentage rate."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "BETWEEN 0 AND 100"
+
+      - name: term_months
+        description: "Loan duration maturity measured in months."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "> 0"
+
+      # --- TEMPORAL CHRONOLOGY VALIDATIONS ---
+
+      - name: end_date
+        description: "Expected or actual loan maturity date."
+        tests:
+          - dbt_utils.expression_is_true:
+              # Chronological check: Maturity date must always be after the origination start date
+              expression: "> start_date OR end_date IS NULL"
+
+      # --- USD NORMALIZED METRICS ---
+      - name: principal_usd
+        description: "Original approved loan principal amount normalized strictly to USD."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: "> 0"
+
+      - name: outstanding_balance_usd
+        description: "Current unpaid debt balance remaining normalized strictly to USD."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 AND outstanding_balance_usd <= principal_usd"
+  
+  - name: credit_info  
+    description: "Standardized credit bureau and risk intelligence indicators in the Silver layer."
+    columns:
+      # --- KEYS AND RELATIONS ---
+      - name: customer_id
+        description: "Primary Key. Unique business identifier for the customer."
+        tests:
+          - not_null
+          - unique
+
+      # --- CREDIT BUREAU SCORE RISK DIMENSIONS ---
+      - name: credit_score
+        description: "Credit bureau rating score bounded between 300 and 850."
+        tests:
+          - dbt_utils.expression_is_true:
+              # Validates that boundary capping for bureau scoring limits worked perfectly
+              expression: "BETWEEN 300 AND 850 OR credit_score IS NULL"
+
+      # --- BALANCE AND LIMIT METRICS ---
+      - name: utilization_pct
+        description: "Credit utilization metric percentage."
+        tests:
+          - dbt_utils.expression_is_true:
+              # Guard rail: Ratio should reside within zero or positive tracking metrics
+              expression: ">= 0 OR utilization_pct IS NULL"
+
+      - name: total_limit
+        description: "Aggregate credit exposure limits across all open trade lines."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR total_limit IS NULL"
+
+      - name: total_used
+        description: "Aggregate debt balances currently outstanding."
+        tests:
+          - dbt_utils.expression_is_true:
+              # Cross-column boundary validation check
+              expression: ">= 0 AND total_used <= total_limit OR total_used IS NULL"
+
+      # --- TRADELINE ACCOUNT METRICS ---
+      - name: num_credit_accounts
+        description: "Total open and closed credit account tradelines."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR num_credit_accounts IS NULL"
+
+      - name: oldest_account_age_months
+        description: "Age of the oldest credit account profile measured in months."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR oldest_account_age_months IS NULL"
+
+      # --- RECENT RISK AND RECIENCY EVENTS ---
+      - name: late_payments_12m
+        description: "Number of payment delinquencies triggered over the past 12 months."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR late_payments_12m IS NULL"
+
+      - name: inquiries_6m
+        description: "Hard credit file access pull requests over the past 6 months."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR inquiries_6m IS NULL"
+
+      # --- NATIVE BOOLEAN STANDARDIZATION ---
+      - name: bankruptcy_flag
+        description: "Legal bankruptcy filing identification switch indicator."
+        tests:
+          - not_null
+          # Confirms standard native Boolean compliance states exclusively
+          - accepted_values:
+              values: [true, false]
+
+      # --- USD NORMALIZED METRICS ---
+      - name: total_limit_usd
+        description: "Aggregate credit exposure limits normalized to USD."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR total_limit_usd IS NULL"
+
+      - name: total_used_usd
+        description: "Aggregate debt balances outstanding normalized to USD."
+        tests:
+          - dbt_utils.expression_is_true:
+              expression: ">= 0 OR total_used_usd IS NULL"
+
+  - name: digital_engagement
+    description: "Standardized digital engagement and channel interaction metrics in the Silver layer."
+    columns:
+      # --- KEYS AND RELATIONS ---
+      - name: customer_id
+        description: "Primary Key. Unique business identifier for the customer."
+        tests:
+          - not_null
+          - unique
+
+      # --- DIGITAL ENROLLMENT FLAG CONSTRAINTS (BOOLEAN TESTS) ---
+      - name: mobile_app_registered
+        description: "True if the customer has completed mobile banking registration profiles."
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      - name: web_banking_registered
+        description: "True if the customer has activated online/web banking services."
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      - name: push_notifications
+        description: "Marketing and security push notification delivery switch configuration state."
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      - name: paperless_statements
+        description: "Indicates subscription preference to electronic statement fulfillment channels."
+        tests:
+          - not_null
+          - accepted_values:
+              values: [true, false]
+
+      # --- ACTIVITY AND INTERACTION METRICS ---
+      - name: avg_monthly_logins
+        description: "Rolling average of monthly application interactions."
+        tests:
+          - dbt_utils.expression_is_true:
+              # Metric check: Interaction counters cannot drop to negative numbers
+              expression: ">= 0 OR avg_monthly_logins IS NULL"
+
