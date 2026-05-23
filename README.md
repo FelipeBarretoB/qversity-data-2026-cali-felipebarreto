@@ -80,6 +80,8 @@ Do keep in mind the memory and CPU limits you set in the .env file, parallel tas
 
 Once everthing is up, you can go to http://localhost:8080, use the username and password from the .env file to log in. After this, you should see the DAG named qversity_dag, you can trigger it manually by clicking on the play button, or unpause it, which should trigger it to run automatically and run daily from there on.
 
+If you don't see the dag, please refresh the page
+
 All the dbt commads are hidden and you should not have to run them manually, however if you want to check them out, you can find them in the scripts/dbt_gold/ and scripts/dbt_silver/ 
 
 Here's one
@@ -523,31 +525,31 @@ Also, as asked, powerbi consumes directly from the gold schema using powerbi des
 
 - Revenue & Profitability: 
 
-![Revenue & Profitability](powerbi\screenshots\Revenue_&_profitability.png)
+![Revenue & Profitability](powerbi/screenshots/Revenue_&_profitability.png)
 
 - Risk & Credit:
 
-![Risk & Credit](powerbi\screenshots\Risk_&_Credit_Report.png)
+![Risk & Credit](powerbi/screenshots/Risk_&_Credit_Report.png)
 
 - Customer demographics:
 
-![Customer demographics](powerbi\screenshots\Customer_Demographics.png)
+![Customer demographics](powerbi/screenshots/Customer_Demographics.png)
 
 - Transaction Patterns: 
 
 I could not fit this one in one dashboard, so we have two here. 
 
-![Transaction Patterns1](powerbi\screenshots\Transaction_patterns1.png)
+![Transaction Patterns1](powerbi/screenshots/Transaction_patterns1.png)
 
-![Transaction Patterns2](powerbi\screenshots\Transaction_patterns2.png)
+![Transaction Patterns2](powerbi/screenshots/Transaction_patterns2.png)
 
 - Digital Engagement:
 
-![Digital Engagement](powerbi\screenshots\Digital_Engagement.png)
+![Digital Engagement](powerbi/screenshots/Digital_Engagement.png)
 
 - Product Analysis:
 
-![Product Analysis](powerbi\screenshots\Product_Analysis.png)
+![Product Analysis](powerbi/screenshots/Product_Analysis.png)
 
 
 ## Airflow explanation
@@ -566,7 +568,7 @@ I could not fit this one in one dashboard, so we have two here.
 
 - task 11: runs a dbt command to load all necessary dependencies for dbt
 
-- task 13-17: runs all the dbt models and test for the silver schema and uploads them to the database. tasks 14, 15, and 16 call dbt seeds to load the exchange rates csv file created in task 10
+- task 13-17: runs all the dbt models and test for the silver schema and uploads them to the database. Although not all need the dbt load seed, it seems dbt does not like it when you run other dbt commands before running dbt seed, and causes errors, because of this all clean depend on the load seed task, this way we make sure dbt seed is always run before any other dbt command, and we avoid any potential errors.
 
 - task 18-21: runs all the dbt models and test for the gold schema and uploads them to the database
 
@@ -593,3 +595,5 @@ The SequentialExecutor was tested with all jobs, however, I do not recommend it 
 ## Other relevant information
 
 The guide document did state to use apache/airflow:2.7.3-python3.11, however I had some issues with spark in this image, as by default it does not come with java, and spark needs java. So, that's why there's a custom Dockerfile, it still uses apache/airflow:2.7.3-python3.11 as the base image, but it adds a jre for spark and some permissions to make sure airflow and spark can accesses and create the necessary files and folders.
+
+Also, .gitattributes was added, as I decided to pull and check the code from another directory, turns out windows changes the sh files from LF to CRLF, which causes issues when running the scripts in a linux environment, so I added the .gitattributes file to make sure all sh files are checked out with LF, this way we avoid any potential issues with line endings when running the scripts in different environments.

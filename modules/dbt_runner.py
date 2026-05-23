@@ -11,7 +11,21 @@ basePath_gold = "/opt/airflow/scripts/dbt_gold"
 
 def load_seed_rates():
     utils.update_seed_rates()
+    script_path = "/opt/airflow/scripts/dbt_load_seeds.sh"
+    if not os.path.isfile(script_path):
+        logger.error(f"Script not found: {script_path}")
+        raise FileNotFoundError(f"Script not found: {script_path}")
+    logger.info(f"Executing dbt seed loading script: {script_path}")
+    result = subprocess.run(["bash", script_path], capture_output=True, text=True)
 
+    if result.stdout:
+        logger.info(f"dbt Seed Load Output:\n{result.stdout}")
+    if result.returncode != 0:
+        logger.error(f"dbt seed load failed with exit code {result.returncode}") 
+        raise RuntimeError(f"dbt seed load execution script failed: {result.stderr}")
+    logger.info("dbt seed loading completed successfully.")
+
+    
 def load_dbt_dependencies():
     """
     Executes the dbt deps command to install dependencies for the dbt project.

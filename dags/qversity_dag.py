@@ -408,38 +408,37 @@ with DAG(
     [flatten_transactions, flatten_loans, flatten_credit_info, flatten_accounts] >> load_seed_rates_task
 
     
-    load_seed_rates_task >> [clean_accounts_task, clean_loans_task, clean_transactions_task]
     
-    load_dbt_dependencies_task >> [clean_customers_task, clean_accounts_task, clean_transactions_task,
-                                   clean_loans_task, clean_credit_info_task, clean_digital_engagement_task]
+    load_dbt_dependencies_task >> clean_customers_task
+                                  
     
+    load_seed_rates_task >> clean_customers_task
+
     # 4. Clean Orchestration of dbt models (Silver Cleaned Phase)
     # Customers is the foundation; it triggers as soon as its flattening finishes
     flatten_customers >> clean_customers_task 
 
     # Other dbt models depend on both clean_customers AND their respective flattening task
-    [clean_customers_task, flatten_loans] >> clean_loans_task
-    [clean_customers_task, flatten_accounts] >> clean_accounts_task
-    [clean_customers_task, flatten_credit_info] >> clean_credit_info_task
+    clean_customers_task >> clean_loans_task
+    clean_customers_task >> clean_accounts_task
+    clean_customers_task >> clean_credit_info_task
     [clean_customers_task, flatten_digital_engagement] >> clean_digital_engagement_task
     
     # Transactions depends on clean_accounts (due to foreign keys) and its own flattening task
-    [clean_accounts_task, flatten_transactions] >> clean_transactions_task
+    clean_accounts_task >> clean_transactions_task
 
     # 5. Gold layer orchestration (depends on all cleaning tasks)
-    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+    [clean_transactions_task, 
      clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_executive_overview_task
     
-    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+    [clean_transactions_task, 
      clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_revenue_transactions_task
 
-    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+    [clean_transactions_task, 
      clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_credit_risk_task
 
-    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+    [clean_transactions_task, 
      clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_customer_engagement_task
-    
-    
 
    
 
