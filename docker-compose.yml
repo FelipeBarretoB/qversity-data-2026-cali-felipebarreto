@@ -5,6 +5,11 @@ services:
     image: postgres:15-alpine
     container_name: postgres_db
     env_file: .env
+    deploy:
+      resources:
+        limits:
+          cpus: '${POSTGRES_CPU_LIMIT}'
+          memory: ${POSTGRES_MEM_LIMIT}
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -30,6 +35,11 @@ services:
       postgres:
         condition: service_healthy
     env_file: .env
+    deploy:
+      resources:
+        limits:
+          cpus: '${AIRFLOW_WEBSERVER_CPU_LIMIT}'
+          memory: ${AIRFLOW_WEBSERVER_MEM_LIMIT}
     environment:
       AIRFLOW_HOME: /opt/airflow
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -42,8 +52,8 @@ services:
       AIRFLOW_ADMIN_LASTNAME: ${AIRFLOW_ADMIN_LASTNAME}
       AIRFLOW_ADMIN_EMAIL: ${AIRFLOW_ADMIN_EMAIL}
       AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR}
-      AIRFLOW__CORE__PARALLELISM: 2
-      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 2
+      AIRFLOW__CORE__PARALLELISM: ${AIRFLOW__CORE__PARALLELISM}
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: ${AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG}
       SPARK_LOCAL_IP: "127.0.0.1"
       JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true"
     ports:
@@ -55,7 +65,8 @@ services:
       - ./data/raw:/opt/airflow/data/raw
       - ./data/EDA:/opt/airflow/data/EDA
       - ./spark:/opt/airflow/spark
-      - ./dbt:/opt/airflow/dbt       
+      - ./dbt:/opt/airflow/dbt
+      - ./scripts/dbt_gold:/opt/airflow/scripts/dbt_gold       
       - ./scripts/dbt_silver:/opt/airflow/scripts/dbt_silver 
       - ./scripts:/opt/airflow/scripts/ 
     command: bash -c "airflow db init && airflow users create --username $AIRFLOW_ADMIN_USERNAME --password $AIRFLOW_ADMIN_PASSWORD --firstname $AIRFLOW_ADMIN_FIRSTNAME --lastname $AIRFLOW_ADMIN_LASTNAME --role Admin --email $AIRFLOW_ADMIN_EMAIL || true && airflow webserver"
@@ -76,6 +87,11 @@ services:
       airflow-webserver:
         condition: service_healthy
     env_file: .env
+    deploy:
+      resources:
+        limits:
+          cpus: '${AIRFLOW_SCHEDULER_CPU_LIMIT}'
+          memory: ${AIRFLOW_SCHEDULER_MEM_LIMIT}
     environment:
       AIRFLOW_HOME: /opt/airflow
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -83,8 +99,8 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
       AIRFLOW__CORE__EXECUTOR: ${AIRFLOW__CORE__EXECUTOR}
-      AIRFLOW__CORE__PARALLELISM: 3
-      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 3
+      AIRFLOW__CORE__PARALLELISM: ${AIRFLOW__CORE__PARALLELISM}
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: ${AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG}
       SPARK_LOCAL_IP: "127.0.0.1"
       JAVA_TOOL_OPTIONS: "-Djava.net.preferIPv4Stack=true"
     volumes:
@@ -95,6 +111,7 @@ services:
       - ./data/EDA:/opt/airflow/data/EDA
       - ./spark:/opt/airflow/spark
       - ./dbt:/opt/airflow/dbt       
+      - ./scripts/dbt_gold:/opt/airflow/scripts/dbt_gold
       - ./scripts/dbt_silver:/opt/airflow/scripts/dbt_silver
       - ./scripts:/opt/airflow/scripts/ 
     command: airflow scheduler

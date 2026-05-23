@@ -32,7 +32,11 @@ from dbt_runner import (
     clean_loans, 
     clean_credit_info, 
     clean_digital_engagement,
-    load_dbt_dependencies
+    load_dbt_dependencies,
+    create_gold_executive_overview,
+    create_gold_revenue_transactions,
+    create_gold_credit_risk,
+    create_gold_customer_engagement
 )
 
 # ============ TASK FUNCTIONS ============
@@ -168,7 +172,7 @@ def task_flatten_digital_engagement():
         output_path="/opt/airflow/data/EDA"
     )
 
-
+#Silver timeeee
 
 def task_load_seed_rates():
     """Task 10: Update exchange rates seed file for dbt"""
@@ -206,17 +210,35 @@ def task_clean_digital_engagement():
     """Task 17: Clean digital_engagement with dbt"""
     return clean_digital_engagement()
 
+
+#Gold timeeee
+
+
+def task_create_gold_executive_overview():
+    """Task 18: Create gold executive overview with dbt"""
+    return create_gold_executive_overview()
+
+def task_create_gold_revenue_transactions():
+    """Task 19: Create gold revenue transactions with dbt"""
+    return create_gold_revenue_transactions()
+
+def task_create_gold_credit_risk():
+    """Task 20: Create gold credit risk with dbt"""
+    return create_gold_credit_risk()
+
+def task_create_gold_customer_engagement():
+    """Task 21: Create gold customer engagement with dbt"""
+    return create_gold_customer_engagement()
+
 # ============ DAG: QVERSITY DATA PIPELINE ============
 with DAG(
     'qversity_dag',
     start_date=datetime(2026, 5, 18),
     schedule_interval='@daily',
     catchup=False,
-    description='Complete pipeline: Extract → Save → Upload (bronze) → Flatten (6 parallel EDA tables)',
     tags=['data_pipeline'],
 ) as qversity_dag:
     
-
     reset_task = PythonOperator(
         task_id='reset_data',
         python_callable=task_reset_data,
@@ -295,8 +317,6 @@ with DAG(
         doc='Task 9: Flatten DIGITAL_ENGAGEMENT table (FK: customer_id)'
     )
 
-    
-
     #This task can run whenever, all it does is consume an API and ask for the exchange rates
     #for the currencies defined in .env
 
@@ -350,6 +370,31 @@ with DAG(
         doc="Task 17: Clean digital_engagement with dbt"
     )
 
+    create_gold_executive_overview_task = PythonOperator(
+        task_id='create_gold_executive_overview',
+        python_callable=task_create_gold_executive_overview,
+        doc="Task 18: Create gold executive overview with dbt"
+    )
+
+    create_gold_revenue_transactions_task = PythonOperator(
+        task_id='create_gold_revenue_transactions',
+        python_callable=task_create_gold_revenue_transactions,
+        doc="Task 19: Create gold revenue transactions with dbt"
+    )
+
+    create_gold_credit_risk_task = PythonOperator(
+        task_id='create_gold_credit_risk',
+        python_callable=task_create_gold_credit_risk,
+        doc="Task 20: Create gold credit risk with dbt"
+    )
+
+    create_gold_customer_engagement_task = PythonOperator(
+        task_id='create_gold_customer_engagement',
+        python_callable=task_create_gold_customer_engagement,
+        doc="Task 21: Create gold customer engagement with dbt"
+    )
+
+
     
     # 1. Initial Linear Flow
     reset_task >> download_task >> save_raw_task >> upload_db_task
@@ -381,7 +426,18 @@ with DAG(
     # Transactions depends on clean_accounts (due to foreign keys) and its own flattening task
     [clean_accounts_task, flatten_transactions] >> clean_transactions_task
 
+    # 5. Gold layer orchestration (depends on all cleaning tasks)
+    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+     clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_executive_overview_task
+    
+    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+     clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_revenue_transactions_task
 
+    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+     clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_credit_risk_task
+
+    [clean_customers_task, clean_accounts_task, clean_transactions_task, 
+     clean_loans_task, clean_credit_info_task, clean_digital_engagement_task] >> create_gold_customer_engagement_task
     
     
 

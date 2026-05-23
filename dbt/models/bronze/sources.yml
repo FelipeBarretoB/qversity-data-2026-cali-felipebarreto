@@ -4,12 +4,6 @@ sources:
   - name: pyspark_silver
     schema: silver
     tables:
-      - name: customers
-      - name: accounts
-      - name: transactions
-      - name: loans
-      - name: credit_info
-      - name: digital_engagement
       - name: stg_accounts
       - name: stg_credit_info
       - name: stg_customers

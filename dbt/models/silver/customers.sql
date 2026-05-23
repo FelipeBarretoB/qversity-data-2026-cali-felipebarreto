@@ -11,14 +11,9 @@ cleaned_base AS (
         CAST(TRIM(customer_id) AS VARCHAR(255)) AS customer_id,
 
         {{ clean_string('first_name') }} AS first_name,
-
-
         {{ clean_string('last_name') }} AS last_name,
-
         {{ clean_string('email') }} AS email,
-        
         {{ clean_string('phone_number') }} AS phone_number,
-     
         
         -- --- DATE OF BIRTH STANDARDIZATION ---
         {{ standardize_date('date_of_birth') }} AS date_of_birth,
@@ -36,7 +31,50 @@ cleaned_base AS (
         ) AS gender,
         
         {{ clean_string('nationality') }} AS nationality,
-        {{ clean_string('city') }} AS city,
+        
+        -- --- CITY COLUMN STANDARDIZATION & TYPO FIXING ---
+        -- Explicitly mapping misspelled variations to correct geographical references
+        CAST(
+            CASE 
+                WHEN TRIM(INITCAP(city)) IN ('Arequipa', 'Arequpa') THEN 'Arequipa'
+                WHEN TRIM(INITCAP(city)) IN ('Barranquilla', 'Barranquila') THEN 'Barranquilla'
+                WHEN TRIM(INITCAP(city)) IN ('Bogota', 'Bogta') THEN 'Bogota'
+                WHEN TRIM(INITCAP(city)) IN ('Brasilia', 'Brasila') THEN 'Brasilia'
+                WHEN TRIM(INITCAP(city)) IN ('Buenos Aires', 'Buenos Aire') THEN 'Buenos Aires'
+                WHEN TRIM(INITCAP(city)) IN ('Cali', 'Cai') THEN 'Cali'
+                WHEN TRIM(INITCAP(city)) IN ('Cartagena', 'Cartagna') THEN 'Cartagena'
+                WHEN TRIM(INITCAP(city)) IN ('Ciudad De Mexico', 'Ciudd De Mexico') THEN 'Ciudad de Mexico'
+                WHEN TRIM(INITCAP(city)) IN ('Concepcion', 'Concepcin') THEN 'Concepcion'
+                WHEN TRIM(INITCAP(city)) IN ('Cordoba', 'Cordba') THEN 'Cordoba'
+                WHEN TRIM(INITCAP(city)) IN ('Cusco', 'Cusc') THEN 'Cusco'
+                WHEN TRIM(INITCAP(city)) IN ('Fortaleza', 'Fortalza') THEN 'Fortaleza'
+                WHEN TRIM(INITCAP(city)) IN ('Guadalajara', 'Guadalajra') THEN 'Guadalajara'
+                WHEN TRIM(INITCAP(city)) IN ('La Serena', 'La Serna') THEN 'La Serena'
+                WHEN TRIM(INITCAP(city)) IN ('Lima', 'Lma') THEN 'Lima'
+                WHEN TRIM(INITCAP(city)) IN ('Maldonado', 'Maldonad') THEN 'Maldonado'
+                WHEN TRIM(INITCAP(city)) IN ('Medellin', 'Medelin') THEN 'Medellin'
+                WHEN TRIM(INITCAP(city)) IN ('Mendoza', 'Mendza') THEN 'Mendoza'
+                WHEN TRIM(INITCAP(city)) IN ('Monterrey', 'Monterry') THEN 'Monterrey'
+                WHEN TRIM(INITCAP(city)) IN ('Montevideo', 'Montevide') THEN 'Montevideo'
+                WHEN TRIM(INITCAP(city)) IN ('Paysandu', 'Paysand') THEN 'Paysandu'
+                WHEN TRIM(INITCAP(city)) IN ('Piura', 'Piua') THEN 'Piura'
+                WHEN TRIM(INITCAP(city)) IN ('Puebla', 'Puebl') THEN 'Puebla'
+                WHEN TRIM(INITCAP(city)) IN ('Rio De Janeiro', 'Rio De Janero') THEN 'Rio de Janeiro'
+                WHEN TRIM(INITCAP(city)) IN ('Rivera', 'Rivra') THEN 'Rivera'
+                WHEN TRIM(INITCAP(city)) IN ('Rosario', 'Rosaro') THEN 'Rosario'
+                WHEN TRIM(INITCAP(city)) IN ('Salto', 'Saltp') THEN 'Salto'
+                WHEN TRIM(INITCAP(city)) IN ('Salvador', 'Salvdor') THEN 'Salvador'
+                WHEN TRIM(INITCAP(city)) IN ('Santiago', 'Santiag') THEN 'Santiago'
+                WHEN TRIM(INITCAP(city)) IN ('Sao Paulo', 'Sao Paulp') THEN 'Sao Paulo'
+                WHEN TRIM(INITCAP(city)) IN ('Temuco', 'Temco') THEN 'Temuco'
+                WHEN TRIM(INITCAP(city)) IN ('Tijuana', 'Tijana') THEN 'Tijuana'
+                WHEN TRIM(INITCAP(city)) IN ('Trujillo', 'Trujllo') THEN 'Trujillo'
+                WHEN TRIM(INITCAP(city)) IN ('Tucuman', 'Tucman') THEN 'Tucuman'
+                WHEN TRIM(INITCAP(city)) = 'Valparaiso' THEN 'Valparaiso'
+                ELSE COALESCE(TRIM(INITCAP(city)), 'Unknown')
+            END AS VARCHAR(255)
+        ) AS city,
+        
         {{ clean_string('country') }} AS country,
         {{ clean_string('address') }} AS customer_address,
 
@@ -45,19 +83,15 @@ cleaned_base AS (
         
         -- --- REGISTRATION DATE STANDARDIZATION ---
         {{ standardize_date('registration_date') }} AS registration_date,
-        
         LOWER({{ clean_string('kyc_status') }}) AS kyc_status,
 
         -- --- RISK SCORE BOUNDARY CAPPING ---
-        -- Forces outliers to their nearest logical edge (e.g., -5 becomes 0, 150 becomes 100)
-        
         CASE 
             WHEN {{ clean_numeric('risk_score') }} IS NULL THEN NULL
             WHEN {{ clean_numeric('risk_score') }}  < 0 THEN 0
             WHEN {{ clean_numeric('risk_score') }}  > 100 THEN 100
             ELSE {{ clean_numeric('risk_score') }} 
         END AS risk_score,
-        -- ------------------------------------
         
         -- --- CUSTOMER SEGMENT CLEANING & TRANSLATION ---
         CAST(
@@ -70,7 +104,6 @@ cleaned_base AS (
             END AS VARCHAR(100)
         ) AS customer_segment,
         
-        -- --- RELATIONSHIP MANAGER CLEANING ---
         {{ clean_string('relationship_manager') }} AS relationship_manager,
         
         -- --- CUSTOMER STATUS CLEANING & TRANSLATION ---
@@ -91,14 +124,10 @@ cleaned_base AS (
 derived_metrics AS (
     SELECT
         *,
-        -- 1. Calculate Age dynamically using the native CURRENT_DATE function
         CAST(EXTRACT(YEAR FROM AGE(CURRENT_DATE, date_of_birth)) AS INTEGER) AS customer_age,
-        
-        -- 2. Calculate Tenure dynamically in years from registration date
         CAST(EXTRACT(YEAR FROM AGE(CURRENT_DATE, registration_date)) AS INTEGER) AS customer_tenure_years
     FROM cleaned_base
 )
-
 
 SELECT
     record_id,
@@ -110,7 +139,7 @@ SELECT
     date_of_birth,
     customer_age,
     
-    -- --- 3. AGE BUCKETS SPECIFICATION ---
+    -- --- AGE BUCKETS SPECIFICATION ---
     CAST(
         CASE 
             WHEN customer_age IS NULL THEN 'Unknown'
@@ -135,8 +164,8 @@ SELECT
     customer_segment,
     relationship_manager,
     customer_status,
-    -- Key segmentation dimensions
-    -- --- 4. DERIVED CROSS-SEGMENTATION CRITERIA ---
+    
+    -- --- DERIVED CROSS-SEGMENTATION CRITERIA ---
     CAST(
         CASE 
             WHEN customer_status = 'suspended' THEN 'High Risk / Blocked'
