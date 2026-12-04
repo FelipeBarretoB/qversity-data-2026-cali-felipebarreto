@@ -4,9 +4,8 @@ Hello, this is my Qversity 2026 project. This is a complete data engineering pro
 
 ## About me
 
-My name is Felipe Barreto
-My email is pipe.barreto07@gmail.com
-And I'm from the Cali cohort of Qversity 2026
+My name is Felipe Barreto Betancourt
+And I'm from the Cali, Colombia and this proyect is from Qversity 2026
 
 ## Configuration
 
